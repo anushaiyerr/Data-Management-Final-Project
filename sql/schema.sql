@@ -1,5 +1,8 @@
 -- Wordle difficulty database - Postgre SQL
 
+-- views first: PostgreSQL won't drop a table a view still depends on
+DROP VIEW IF EXISTS v_model_input;
+DROP VIEW IF EXISTS v_solver_difficulty;
 DROP TABLE IF EXISTS solver_runs;
 DROP TABLE IF EXISTS solvers;
 DROP TABLE IF EXISTS human_results;
@@ -44,7 +47,7 @@ CREATE TABLE word_features (
 CREATE TABLE human_results (
     puzzle_id    INTEGER NOT NULL REFERENCES puzzles (puzzle_id),
     source       VARCHAR(30) NOT NULL,
-    n_reports    INTEGER NOT NULL CHECK (n_reports > 0),
+    n_reports    INTEGER CHECK (n_reports > 0),     -- NULL when the count is a known typo
     n_hard_mode  INTEGER CHECK (n_hard_mode >= 0),
     pct_1    REAL CHECK (pct_1    BETWEEN 0 AND 100),
     pct_2    REAL CHECK (pct_2    BETWEEN 0 AND 100),

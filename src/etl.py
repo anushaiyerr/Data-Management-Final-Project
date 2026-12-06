@@ -15,10 +15,16 @@ from db import DB, ROOT
 RAW = ROOT / "data" / "raw"
 CLEANED = ROOT / "data" / "cleaned"
 SCHEMA = ROOT / "sql" / "schema.sql"
-ANSWERS_CSV = CLEANED / "wordle_answers.csv"
+ANSWERS_DIR = RAW / "wrdl"   # NYT answers by date (github.com/mfilej/wrdl)
 
 PUZZLE_ZERO = date(2021, 6, 19)   # the first wordle puzzle
 MCM_SOURCE = "mcm2023"
+PCT_SUM_MIN, PCT_SUM_MAX = 97, 103   # must match the human_results CHECK in sql/schema.sql
+HARD_SHARE_MAX = 0.5
+# typos in the MCM word column; peach -> phase is Wordle #349 (2022-06-03)
+MCM_WORD_FIXES = {"tash": "trash", "marxh": "marsh", "clen": "clean", "rprobe": "probe",
+                  "naïve": "naive", "peach": "phase"}
+ANSWER_GAPS = {"2026-12-02": "dorky"}   # missing from wrdl; Wordle #1992
 RARE = set("jqxz")
 VOWELS = set("aeiou")
 
@@ -42,9 +48,11 @@ def find_file(patterns, label, required=True):
 
 #extract and clean
 def load_answers() -> pd.DataFrame:
-    if not ANSWERS_CSV.exists():
-        sys.exit(f"ERROR: {ANSWERS_CSV} not found. Run  python src/flatten_answers.py  first.")
-    df = pd.read_csv(ANSWERS_CSV, dtype=str)
+    files = sorted(ANSWERS_DIR.glob("solutions*.txt"))
+    if not files:
+        sys.exit(f"ERROR: no solutions*.txt files in {ANSWERS_DIR}")
+    df = pd.concat([pd.read_csv(f, sep=r"\s+", header=None, names=["puzzle_date", "answer"], dtype=str)
+                    for f in files] + [pd.DataFrame(ANSWER_GAPS.items(), columns=["puzzle_date", "answer"])])
     df["answer"] = df["answer"].str.strip().str.lower()
     df["puzzle_date"] = pd.to_datetime(df["puzzle_date"]).dt.date
     bad = ~df["answer"].str.fullmatch(r"[a-z]{5}")
@@ -55,6 +63,9 @@ def load_answers() -> pd.DataFrame:
     df = df.drop_duplicates("puzzle_date").sort_values("puzzle_date").reset_index(drop=True)
     df["puzzle_number"] = df["puzzle_date"].map(lambda d: (d - PUZZLE_ZERO).days)
     df = df[df["puzzle_number"] >= 0]
+    gaps = (df["puzzle_number"].max() + 1) - len(df)
+    if gaps:
+        print(f"  WARNING: {gaps} dates between {df.puzzle_date.min()} and {df.puzzle_date.max()} have no answer")
     return df[["puzzle_date", "puzzle_number", "answer"]]
 
 
@@ -87,7 +98,7 @@ def load_mcm(path: Path) -> pd.DataFrame:
     out = pd.DataFrame({
         "puzzle_date": pd.to_datetime(df[pick(r"^date")], errors="coerce").dt.date,
         "mcm_puzzle_number": pd.to_numeric(df[pick(r"contest")], errors="coerce"),
-        "mcm_word": df[pick(r"^word")].astype(str).str.strip().str.lower(),
+        "mcm_word": df[pick(r"^word")].astype(str).str.strip().str.lower().replace(MCM_WORD_FIXES),
         "n_reports": pd.to_numeric(df[pick(r"reported")], errors="coerce"),
         "n_hard_mode": pd.to_numeric(df[pick(r"hard")], errors="coerce"),
         "pct_1": pd.to_numeric(df[pick(r"^1 try")], errors="coerce"),
@@ -113,6 +124,20 @@ def load_freq_csv(path: Path | None) -> dict:
 
 
 # tranform data
+def check_mcm_words(answers: pd.DataFrame, mcm: pd.DataFrame):
+    # cross-check the (corrected) MCM words against the NYT answers, which stay the source of truth
+    m = answers.merge(mcm[["puzzle_date", "mcm_puzzle_number", "mcm_word"]].drop_duplicates("puzzle_date"),
+                      on="puzzle_date", how="left")
+    word_diff = m[m["mcm_word"].notna() & (m["mcm_word"] != m["answer"])]
+    num_diff = m[m["mcm_puzzle_number"].notna() & (m["mcm_puzzle_number"] != m["puzzle_number"])]
+    issues = pd.concat([word_diff.assign(issue="word_mismatch"),
+                        num_diff.assign(issue="puzzle_number_mismatch")])
+    CLEANED.mkdir(parents=True, exist_ok=True)
+    issues.to_csv(CLEANED / "mcm_mismatches.csv", index=False)   # always rewritten so it never goes stale
+    print(f"  {'WARNING: ' if len(issues) else ''}{len(word_diff)} word mismatches and {len(num_diff)} "
+          f"puzzle-number mismatches between MCM and the NYT answers -> data/cleaned/mcm_mismatches.csv")
+
+
 def build_words(guesses: list[str], answers: pd.DataFrame) -> pd.DataFrame:
     answer_set = set(answers["answer"])
     all_words = sorted(set(guesses) | answer_set)
@@ -136,23 +161,12 @@ def build_puzzles(answers: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame:
 
 
 def build_human_results(mcm: pd.DataFrame, answers: pd.DataFrame, puzzles: pd.DataFrame) -> pd.DataFrame:
-    #Attach MCM rows to puzzles by DATE
-    # The archive's answer treated as ground truth data
+    #Attach MCM rows to puzzles by DATE (NYT answers are the ground truth)
     m = mcm.merge(answers, on="puzzle_date", how="left")
     no_match = m["answer"].isna()
     if no_match.any():
         print(f"  WARNING: {no_match.sum()} MCM dates have no puzzle in the answers archive (dropped)")
     m = m[~no_match]
-
-    word_diff = m[m["mcm_word"] != m["answer"]]
-    num_diff = m[m["mcm_puzzle_number"] != m["puzzle_number"]]
-    issues = pd.concat([word_diff.assign(issue="word_mismatch"),
-                        num_diff.assign(issue="puzzle_number_mismatch")])
-    if len(issues):
-        CLEANED.mkdir(parents=True, exist_ok=True)
-        issues.to_csv(CLEANED / "mcm_mismatches.csv", index=False)
-        print(f"  WARNING: {len(word_diff)} word mismatches and {len(num_diff)} puzzle-number mismatches "
-              f"between MCM and the archive -> data/cleaned/mcm_mismatches.csv (archive spelling used)")
 
     pid = dict(zip(puzzles["puzzle_date"], puzzles["puzzle_id"]))
     m = m.assign(puzzle_date=m["puzzle_date"].astype(str))
@@ -162,9 +176,25 @@ def build_human_results(mcm: pd.DataFrame, answers: pd.DataFrame, puzzles: pd.Da
     pct = ["pct_1", "pct_2", "pct_3", "pct_4", "pct_5", "pct_6", "pct_fail"]
     weights = np.array([1, 2, 3, 4, 5, 6, 7])
     totals = m[pct].sum(axis=1)                       # rounding makes this ~100, not exactly 100
+
+    # Set aside rows whose percentages can't be right (same 97-103 band as the schema CHECK).
+    # Known case: 2022-03-27 (nymph) adds up to 126 in the MCM file. These rows are logged, not loaded.
+    bad_sum = ~totals.between(PCT_SUM_MIN, PCT_SUM_MAX)
+    if bad_sum.any():
+        CLEANED.mkdir(parents=True, exist_ok=True)
+        m[bad_sum].assign(pct_total=totals[bad_sum]).to_csv(CLEANED / "mcm_bad_percentages.csv", index=False)
+        print(f"  WARNING: {bad_sum.sum()} MCM rows have percentages that don't add up to "
+              f"{PCT_SUM_MIN}-{PCT_SUM_MAX} (dates: {', '.join(m.loc[bad_sum, 'puzzle_date'])}) "
+              f"-> data/cleaned/mcm_bad_percentages.csv (left out of human_results)")
+        m, totals = m[~bad_sum], totals[~bad_sum]
     m["avg_tries"] = (m[pct].to_numpy() @ weights) / totals   # normalise, failures count as 7
 
-    m["n_reports"] = m["n_reports"].astype(int)
+    # a Hard Mode share far above the ~8% norm means the report count is a typo (2022-11-30: 2,405 of 2,569)
+    odd_count = m["n_hard_mode"] / m["n_reports"] > HARD_SHARE_MAX
+    if odd_count.any():
+        print(f"  WARNING: n_reports set to NULL where Hard Mode is over {HARD_SHARE_MAX:.0%} of reports "
+              f"(dates: {', '.join(m.loc[odd_count, 'puzzle_date'])})")
+    m["n_reports"] = m["n_reports"].astype("Int64").mask(odd_count)
     m["n_hard_mode"] = m["n_hard_mode"].astype("Int64")
     cols = ["puzzle_id", "source", "n_reports", "n_hard_mode"] + pct + ["avg_tries"]
     return m[cols].drop_duplicates(["puzzle_id", "source"]).reset_index(drop=True)
@@ -264,6 +294,7 @@ def main():
     freq = load_freq_csv(freq_path)
 
     print("\n3. Transform")
+    check_mcm_words(answers, mcm)
     words = build_words(guesses, answers)
     puzzles = build_puzzles(answers, words)
     human = build_human_results(mcm, answers, puzzles)
