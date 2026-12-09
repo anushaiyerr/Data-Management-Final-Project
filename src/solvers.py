@@ -98,12 +98,15 @@ class Game:
             self.entropy_cache[key] = int(np.argmax(ent))
         return self.entropy_cache[key]
 
-
-# main func
-def main():
+def check_pattern():
     assert pattern("speed", "abide") == "BBYBY"
     assert pattern("llama", "hello") == "YYBBB"
     assert pattern("hello", "llama") == "BBYYB"
+
+
+# main func
+def main():
+    check_pattern()
 
     print("1. Reading words from the database")
     db = DB()

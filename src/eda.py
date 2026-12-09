@@ -1,5 +1,5 @@
-#exploratory analysis of human difficulty: reads v_model_input only, prints stats and saves figures/
-#run after etl.py and solvers.py
+#exploratory analysis of human difficulty
+#to be run after etl.py and solvers.py
 import sys
 
 import matplotlib
@@ -79,7 +79,7 @@ def plot_vs_features(df: pd.DataFrame):
     plt.close(fig)
 
 
-def plot_spearman(corr: pd.DataFrame):
+def plot_spearman(corr: pd.DataFrame, n: int):    
     cmap = LinearSegmentedColormap.from_list("div", [BLUE, "#e5e5e5", ORANGE])
     fig, ax = plt.subplots(figsize=(8.5, 7.5))
     im = ax.imshow(corr.values, cmap=cmap, vmin=-1, vmax=1)
@@ -93,7 +93,7 @@ def plot_spearman(corr: pd.DataFrame):
             ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=7,
                     color="white" if abs(v) > 0.6 else INK)
     fig.colorbar(im, ax=ax, shrink=0.7, label="Spearman ρ")
-    ax.set_title("Spearman correlations: word features, solvers and human difficulty (2022, n = 358)")
+    ax.set_title(f"Spearman correlations: word features, solvers and human difficulty (2022, n = {n})")
     fig.savefig(FIGURES / "spearman_matrix.png")
     plt.close(fig)
 
