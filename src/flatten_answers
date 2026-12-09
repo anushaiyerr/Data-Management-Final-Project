@@ -23,7 +23,7 @@ for f in ROOT.rglob("*"):
 print(f"Found {len(rows)} files under {ROOT}")
 df = pd.DataFrame(rows).sort_values("puzzle_date").reset_index(drop=True)
 
-# Sanity checks
+#sanity checks
 assert df["puzzle_date"].is_unique, "Duplicate dates found"
 bad = df[~df["answer"].str.fullmatch(r"[a-z]{5}")]
 print(f"{len(df)} answers, {df.puzzle_date.min()} to {df.puzzle_date.max()}")

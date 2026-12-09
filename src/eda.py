@@ -79,7 +79,7 @@ def plot_vs_features(df: pd.DataFrame):
     plt.close(fig)
 
 
-def plot_spearman(corr: pd.DataFrame, n: int):    
+def plot_spearman(corr: pd.DataFrame, n: int):
     cmap = LinearSegmentedColormap.from_list("div", [BLUE, "#e5e5e5", ORANGE])
     fig, ax = plt.subplots(figsize=(8.5, 7.5))
     im = ax.imshow(corr.values, cmap=cmap, vmin=-1, vmax=1)
@@ -137,7 +137,7 @@ def main():
     FIGURES.mkdir(exist_ok=True)
     plot_distribution(df)
     plot_vs_features(df)
-    plot_spearman(df[FEATURES + SOLVER_COLS + TARGETS].corr(method="spearman"))
+    plot_spearman(df[FEATURES + SOLVER_COLS + TARGETS].corr(method="spearman"), len(df))
     print(f"  wrote avg_tries_distribution.png, avg_tries_vs_features.png, spearman_matrix.png to {FIGURES}")
     print("\nDone.")
 

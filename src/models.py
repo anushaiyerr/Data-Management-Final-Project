@@ -115,7 +115,7 @@ def human_vs_solver(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
                          "ci_low": np.nanpercentile(boot, 2.5), "ci_high": np.nanpercentile(boot, 97.5)})
     corr = pd.DataFrame(rows)
 
-    # disagreement = human percentile rank minus solver percentile rank (mean of the three solvers)
+    # disagreement = human percentile rank minus solver percentile rank
     d = df[["puzzle_date", "word", "avg_tries", "pct_fail"] + SOLVER_COLS].copy()
     d["human_pct_rank"] = d["avg_tries"].rank(pct=True)
     d["solver_pct_rank"] = d["mean_solver_guesses"].rank(pct=True)

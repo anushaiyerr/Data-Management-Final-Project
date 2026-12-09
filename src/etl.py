@@ -17,13 +17,13 @@ CLEANED = ROOT / "data" / "cleaned"
 SCHEMA = ROOT / "sql" / "schema.sql"
 VIEWS = ROOT / "sql" / "views.sql"
 CHECK_NEIGHBORS = ROOT / "sql" / "check_neighbors.sql"
-ANSWERS_DIR = RAW / "wrdl"   # NYT answers by date (github.com/mfilej/wrdl)
+ANSWERS_DIR = RAW / "wrdl"   # NYT answers by date
 
 PUZZLE_ZERO = date(2021, 6, 19)   # the first wordle puzzle
 MCM_SOURCE = "mcm2023"
 PCT_SUM_MIN, PCT_SUM_MAX = 97, 103   # must match the human_results CHECK in sql/schema.sql
 HARD_SHARE_MAX = 0.5
-# typos in the MCM word column; peach -> phase is Wordle #349 (2022-06-03)
+# typos in the MCM word column; peach -> phase is Wordle #349
 MCM_WORD_FIXES = {"tash": "trash", "marxh": "marsh", "clen": "clean", "rprobe": "probe",
                   "naïve": "naive", "peach": "phase"}
 ANSWER_GAPS = {"2026-12-02": "dorky"}   # missing from wrdl; Wordle #1992
@@ -127,7 +127,7 @@ def load_freq_csv(path: Path | None) -> dict:
 
 # tranform data
 def check_mcm_words(answers: pd.DataFrame, mcm: pd.DataFrame):
-    # cross-check the (corrected) MCM words against the NYT answers, which stay the source of truth
+    # cross-check the MCM words against the NYT answers, which stay the source of truth
     m = answers.merge(mcm[["puzzle_date", "mcm_puzzle_number", "mcm_word"]].drop_duplicates("puzzle_date"),
                       on="puzzle_date", how="left")
     word_diff = m[m["mcm_word"].notna() & (m["mcm_word"] != m["answer"])]
@@ -163,7 +163,7 @@ def build_puzzles(answers: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame:
 
 
 def build_human_results(mcm: pd.DataFrame, answers: pd.DataFrame, puzzles: pd.DataFrame) -> pd.DataFrame:
-    #Attach MCM rows to puzzles by DATE (NYT answers are the ground truth)
+    #Attach MCM rows to puzzles by DATE
     m = mcm.merge(answers, on="puzzle_date", how="left")
     no_match = m["answer"].isna()
     if no_match.any():
@@ -177,10 +177,9 @@ def build_human_results(mcm: pd.DataFrame, answers: pd.DataFrame, puzzles: pd.Da
 
     pct = ["pct_1", "pct_2", "pct_3", "pct_4", "pct_5", "pct_6", "pct_fail"]
     weights = np.array([1, 2, 3, 4, 5, 6, 7])
-    totals = m[pct].sum(axis=1)                       # rounding makes this ~100, not exactly 100
+    totals = m[pct].sum(axis=1)  # rounding makes this ~100, not exactly 100
 
-    # Set aside rows whose percentages can't be right (same 97-103 band as the schema CHECK).
-    # Known case: 2022-03-27 (nymph) adds up to 126 in the MCM file. These rows are logged, not loaded.
+    # Set aside rows whose percentages can't be right.
     bad_sum = ~totals.between(PCT_SUM_MIN, PCT_SUM_MAX)
     if bad_sum.any():
         CLEANED.mkdir(parents=True, exist_ok=True)
@@ -191,7 +190,7 @@ def build_human_results(mcm: pd.DataFrame, answers: pd.DataFrame, puzzles: pd.Da
         m, totals = m[~bad_sum], totals[~bad_sum]
     m["avg_tries"] = (m[pct].to_numpy() @ weights) / totals   # normalise, failures count as 7
 
-    # a Hard Mode share far above the ~8% norm means the report count is a typo (2022-11-30: 2,405 of 2,569)
+    # a Hard Mode share far above the ~8% norm means the report count is a typo
     odd_count = m["n_hard_mode"] / m["n_reports"] > HARD_SHARE_MAX
     if odd_count.any():
         print(f"  WARNING: n_reports set to NULL where Hard Mode is over {HARD_SHARE_MAX:.0%} of reports "

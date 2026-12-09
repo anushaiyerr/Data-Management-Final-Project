@@ -1,6 +1,5 @@
 
 #simulated wordle players: plays every answer word with each solver and loads solvers + solver_runs
-#run after etl.py (its schema.sql resets both tables)
 import sys
 import time
 
