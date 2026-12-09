@@ -29,7 +29,7 @@ CREATE TABLE puzzles (
 );
 CREATE INDEX idx_puzzles_word ON puzzles (word_id);
 
--- Model inputs: familiarity + spelling structure + neighbor difficulty (words with many differnet word neighbors are harder) features included.
+-- Model inputs: familiarity + spelling structure + neighbor difficulty features included.
 CREATE TABLE word_features (
     word_id          INTEGER PRIMARY KEY REFERENCES words (word_id),
     freq_count       BIGINT,            -- web usage count from the frequency CSV (NULL if not in file)
@@ -61,7 +61,7 @@ CREATE TABLE human_results (
     CHECK (pct_1 + pct_2 + pct_3 + pct_4 + pct_5 + pct_6 + pct_fail BETWEEN 97 AND 103)
 );
 
--- simulated players (TO ADD)
+-- simulated players
 CREATE TABLE solvers (
     solver_id    INTEGER PRIMARY KEY,
     name         VARCHAR(40) NOT NULL UNIQUE,

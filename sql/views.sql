@@ -1,4 +1,4 @@
--- Views for analysis and modeling (created by etl.py)
+-- Views for analysis and modeling
 
 DROP VIEW IF EXISTS v_model_input;
 DROP VIEW IF EXISTS v_solver_difficulty;
@@ -21,7 +21,7 @@ JOIN solvers s ON r.solver_id = s.solver_id
 JOIN words w   ON r.word_id = w.word_id
 GROUP BY w.word_id, w.word;
 
--- one row per 2022 puzzle; pct_1 ... pct_6 left out (leakage rule)
+-- one row per 2022 puzzle; pct_1 ... pct_6 left out
 CREATE VIEW v_model_input AS
 SELECT
     p.puzzle_id,
