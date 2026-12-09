@@ -34,7 +34,7 @@ class DB:
         if self.kind == "postgres":
             with self.engine.begin() as c:
                 for s in statements:
-                    c.exec_driver_sql(s.replace("%", "%%"))   # escape % for psycopg2
+                    c.exec_driver_sql(s)
         else:
             for s in statements:
                 self.con.execute(s)
